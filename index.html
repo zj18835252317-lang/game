@@ -1,0 +1,509 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover" />
+<meta name="theme-color" content="#0a0f1e" />
+<title>小富翁 · P2P 联机</title>
+<style>
+  *{box-sizing:border-box;-webkit-tap-highlight-color:transparent;touch-action:manipulation}
+  :root{--txt:#e6ecff;--muted:#8ba0c6;--line:#22304f;--panel:#141c33}
+  html,body{margin:0;height:100%;overflow:hidden}
+  body{font-family:-apple-system,BlinkMacSystemFont,"PingFang SC","Hiragino Sans GB","Microsoft YaHei",sans-serif;
+    background:radial-gradient(120% 80% at 50% 0%,#16203c 0%,#0a0f1e 60%);color:var(--txt);user-select:none}
+  input{user-select:text;-webkit-user-select:text}
+
+  .conn{position:fixed;top:0;left:0;right:0;height:26px;z-index:40;display:none;align-items:center;
+    justify-content:center;font-size:11px;background:#7f1d1d;color:#fecaca;letter-spacing:1px}
+  .conn.on{display:flex}
+
+  .screen{position:fixed;inset:0;display:none;flex-direction:column;gap:6px;padding:10px 8px 12px}
+  .screen.on{display:flex}
+
+  .lobby{flex:1;display:flex;flex-direction:column;justify-content:center;gap:13px;max-width:360px;width:100%;margin:0 auto}
+  .lobby h1{margin:0 0 4px;text-align:center;font-size:30px;letter-spacing:4px;
+    background:linear-gradient(180deg,#fff,#7cb0ff);-webkit-background-clip:text;background-clip:text;color:transparent}
+  .lobby .sub{text-align:center;font-size:12px;color:var(--muted);margin:-6px 0 4px}
+  .field{height:48px;border-radius:12px;border:1px solid var(--line);background:var(--panel);
+    color:#fff;padding:0 14px;font-size:16px;font-family:inherit;outline:none;width:100%}
+  .field:focus{border-color:#3b82f6}
+  .btn{height:48px;border:0;border-radius:12px;font-size:15px;font-weight:700;color:#fff;
+    background:#22304f;font-family:inherit;transition:transform .1s;padding:0 16px}
+  .btn:active{transform:scale(.97)}
+  .btn.primary{background:linear-gradient(180deg,#3b82f6,#2563eb);box-shadow:0 4px 14px rgba(37,99,235,.4)}
+  .btn.ghost{background:#1a2440;color:#a9bde0}
+  .btn[disabled]{opacity:.45}
+  .row2{display:flex;gap:8px}
+  .err{color:#fca5a5;font-size:12.5px;text-align:center;min-height:16px;line-height:1.4}
+  .link{font-size:12.5px;color:#7cb0ff;text-align:center;text-decoration:underline;padding:6px}
+
+  .wait{flex:1;display:flex;flex-direction:column;justify-content:center;gap:14px;max-width:360px;width:100%;margin:0 auto;text-align:center}
+  .codebox{display:flex;flex-direction:column;gap:2px}
+  .codebox span{font-size:11.5px;color:var(--muted);letter-spacing:2px}
+  .codebox b{font-size:44px;letter-spacing:10px;font-variant-numeric:tabular-nums;
+    background:linear-gradient(180deg,#fff,#7cb0ff);-webkit-background-clip:text;background-clip:text;color:transparent}
+  .waitlist{display:flex;flex-direction:column;gap:8px}
+  .wp{display:flex;align-items:center;gap:8px;background:var(--panel);border:1px solid var(--line);
+    border-radius:10px;padding:10px 12px;font-size:14px}
+  .wp.off{opacity:.5;border-style:dashed}
+  .wp i{width:10px;height:10px;border-radius:50%}
+  .wp .tag{margin-left:auto;font-size:10px;color:#7cb0ff;border:1px solid #2f4a7a;padding:2px 6px;border-radius:6px}
+  .wp .offmark{margin-left:auto;font-size:10px;color:#fca5a5}
+  .wait p{margin:0;font-size:12px;color:var(--muted);line-height:1.6}
+
+  .players{display:flex;gap:6px;flex-wrap:wrap}
+  .pchip{flex:1 1 0;min-width:0;display:flex;align-items:center;gap:5px;background:var(--panel);
+    border:1px solid var(--line);border-radius:10px;padding:6px 7px;font-size:11px;transition:.2s}
+  .pchip .sw{width:9px;height:9px;border-radius:50%;flex:0 0 auto}
+  .pchip .nm{font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .pchip .cash{margin-left:auto;color:var(--muted);font-variant-numeric:tabular-nums}
+  .pchip.on{border-color:#3b82f6;background:#17233f;box-shadow:inset 0 0 0 1px #3b82f6}
+  .pchip.me .nm::after{content:'·你';color:#7cb0ff;font-size:9px}
+  .pchip.dead{opacity:.35;text-decoration:line-through}
+  .pchip.off{border-style:dashed;opacity:.6}
+  .pchip.off .cash::after{content:' 离线';color:#fca5a5;font-size:8px}
+
+  #boardWrap{flex:1 1 auto;min-height:0;display:flex;align-items:center;justify-content:center}
+  #board{display:grid;grid-template-columns:repeat(7,1fr);grid-template-rows:repeat(7,1fr);
+    gap:2.5px;padding:3px;background:#0e1730;border-radius:14px;
+    box-shadow:0 8px 30px rgba(0,0,0,.5),0 0 0 1px var(--line)}
+  .tile{position:relative;display:flex;flex-direction:column;align-items:center;justify-content:center;
+    gap:1px;background:#1a2440;border-radius:6px;overflow:hidden;font-size:8px;color:#b9c9e8;padding:2px 1px;min-width:0}
+  .tile .bar{position:absolute;top:0;left:0;right:0;height:3px;background:#2c3b5e}
+  .tile .nm{font-size:9px;font-weight:700;color:#e9f0ff;line-height:1;white-space:nowrap}
+  .tile .pr{font-size:7px;color:#8fa3c8;line-height:1}
+  .tile.corner{background:#0f1930}
+  .tile.corner .ic{font-size:14px;line-height:1}
+  .tile.corner .nm{font-size:7.5px;color:#9fb3d6;font-weight:600}
+  .tile.card{background:linear-gradient(180deg,#1d2a4d,#16203c)}
+  .tile.card .ic{font-size:14px;line-height:1}
+  .tile.card .nm{font-size:7.5px;color:#c9d8f5}
+  .tile .tokens{position:absolute;inset:auto 2px 2px 2px;display:flex;gap:2px;justify-content:center;flex-wrap:wrap}
+  .dot{width:8px;height:8px;border-radius:50%;border:1px solid rgba(255,255,255,.9);box-shadow:0 1px 3px rgba(0,0,0,.6)}
+
+  .center{grid-area:2/2/7/7;background:#0b1226;border-radius:10px;border:1px solid #1b2846;
+    display:flex;flex-direction:column;align-items:center;gap:4px;padding:7px 6px;min-height:0}
+  .turn{font-size:11px;color:#9db2d8;text-align:center}
+  .turn b{color:#fff}
+  .dicebox{display:flex;gap:6px}
+  .die{width:26px;height:26px;border-radius:7px;background:#e9efff;color:#0a1226;font-size:15px;
+    font-weight:800;display:flex;align-items:center;justify-content:center;box-shadow:0 2px 6px rgba(0,0,0,.5)}
+  .die.pop{animation:pop .25s ease}
+  @keyframes pop{0%{transform:scale(.6) rotate(-8deg)}100%{transform:scale(1)}}
+  .log{width:100%;flex:1 1 auto;min-height:0;overflow-y:auto;-webkit-overflow-scrolling:touch;
+    font-size:9.5px;line-height:1.45;color:#93a7ca;padding:0 2px;display:flex;flex-direction:column;gap:2px}
+  .log div{opacity:.85}
+  .log div:first-child{color:#dbe6ff;font-weight:600;opacity:1}
+
+  .panel{display:flex;flex-direction:column;gap:6px}
+  .hint{font-size:11.5px;color:#a9bde0;text-align:center;line-height:1.3;min-height:16px}
+  .btns{display:flex;gap:8px}
+  .btns .btn{flex:1;height:46px}
+
+  .cardModal{position:fixed;inset:0;z-index:20;display:none;align-items:center;justify-content:center;
+    background:rgba(4,8,18,.78);padding:24px}
+  .cardModal.show{display:flex}
+  .cardBox{width:100%;max-width:300px;padding:18px;text-align:center;border-radius:16px;
+    background:linear-gradient(180deg,#1b2545,#121a2f);border:1px solid #2c3a5e;
+    display:flex;flex-direction:column;gap:12px;box-shadow:0 20px 60px rgba(0,0,0,.6);animation:cardIn .22s ease}
+  @keyframes cardIn{from{transform:scale(.85);opacity:0}to{transform:scale(1);opacity:1}}
+  .cardKind{font-size:13px;font-weight:800;letter-spacing:4px}
+  .cardKind.chance{color:#38bdf8}
+  .cardKind.fate{color:#fb923c}
+  .cardTxt{font-size:14.5px;line-height:1.55;color:#e8eeff;min-height:44px}
+</style>
+</head>
+<body>
+
+<div class="conn" id="connBar">连接断了，正在重连…</div>
+
+<div class="screen on" id="scr-lobby">
+  <div class="lobby">
+    <h1>小 富 翁</h1>
+    <div class="sub">P2P 联机 · 房主手机当服务器</div>
+    <input class="field" id="nameInput" maxlength="8" placeholder="你的名字（最多 8 字）" />
+    <button class="btn primary" data-act="create">创建房间</button>
+    <div class="row2">
+      <input class="field" id="codeInput" maxlength="4" placeholder="房间码" style="text-transform:uppercase" />
+      <button class="btn ghost" data-act="join" style="flex:0 0 96px">加入</button>
+    </div>
+    <div class="err" id="lobbyErr"></div>
+    <div id="resumeBox"></div>
+  </div>
+</div>
+
+<div class="screen" id="scr-wait">
+  <div class="wait">
+    <div class="codebox">
+      <span>房 间 码</span>
+      <b id="roomCode">----</b>
+    </div>
+    <div class="link" data-act="copy">复制邀请链接</div>
+    <div class="waitlist" id="waitList"></div>
+    <button class="btn primary" id="startBtn" data-act="start">开始游戏</button>
+    <p id="waitTip"></p>
+    <div class="link" data-act="leave">退出房间</div>
+  </div>
+</div>
+
+<div class="screen" id="scr-game">
+  <div class="players" id="players"></div>
+  <div id="boardWrap"><div id="board"></div></div>
+  <div class="panel">
+    <div class="hint" id="hint">准备中…</div>
+    <div class="btns" id="btns"></div>
+  </div>
+</div>
+
+<div class="cardModal" id="cardModal">
+  <div class="cardBox">
+    <div class="cardKind" id="cardKind">机 会</div>
+    <div class="cardTxt" id="cardTxt"></div>
+  </div>
+</div>
+
+<script>
+/* =========================================================
+   小富翁 P2P 版
+   房主浏览器 = 权威服务器；其他玩家通过 WebRTC 直连房主
+   ========================================================= */
+const $ = s => document.querySelector(s);
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+
+const PREFIX = 'mw2-';
+const ICE_CONFIG = {
+  iceServers: [
+    { urls: 'stun:stun.l.google.com:19302' },
+    { urls: 'stun:stun1.l.google.com:19302' },
+    { urls: 'turn:openrelay.metered.ca:80', username: 'openrelayproject', credential: 'openrelayproject' },
+    { urls: 'turn:openrelay.metered.ca:443', username: 'openrelayproject', credential: 'openrelayproject' }
+  ]
+};
+
+/* ================= 本地状态 ================= */
+let peer = null, hostConn = null;
+let isHost = false, R = null, G = null;
+let myPid = -1, myToken = null, roomCode = null, myName = '玩家';
+let conns = {};          // peerId -> {conn, pid}
+let retry = 0, hostClosed = false;
+let animPos = {}, walking = false, applying = false, pendingState = null;
+let boardBuilt = false, lastCardSeq = 0, cardTimer = null;
+
+/* ================= 棋盘数据 ================= */
+const META = [
+  { t:'start' },
+  { t:'prop', name:'鼓楼', price:100, g:'a' },
+  { t:'prop', name:'前门', price:120, g:'a' },
+  { t:'chance' },
+  { t:'prop', name:'天坛', price:140, g:'a' },
+  { t:'prop', name:'长城', price:160, g:'a' },
+  { t:'jail' },
+  { t:'prop', name:'西单', price:180, g:'b' },
+  { t:'prop', name:'王府', price:200, g:'b' },
+  { t:'fate' },
+  { t:'prop', name:'三屯', price:220, g:'b' },
+  { t:'prop', name:'后海', price:240, g:'b' },
+  { t:'park' },
+  { t:'prop', name:'外滩', price:260, g:'c' },
+  { t:'prop', name:'豫园', price:280, g:'c' },
+  { t:'chance' },
+  { t:'prop', name:'静安', price:300, g:'c' },
+  { t:'prop', name:'徐汇', price:320, g:'c' },
+  { t:'gojail' },
+  { t:'prop', name:'西湖', price:340, g:'d' },
+  { t:'prop', name:'灵隐', price:360, g:'d' },
+  { t:'fate' },
+  { t:'prop', name:'西溪', price:380, g:'d' },
+  { t:'prop', name:'钱塘', price:400, g:'d' }
+];
+const GC = { a:'#38bdf8', b:'#4ade80', c:'#fb923c', d:'#c084fc' };
+const COLORS = ['#ef4444', '#3b82f6', '#22c55e', '#eab308'];
+const JAIL = 6, TILE_LEN = META.length;
+
+/* ================= 引擎 ================= */
+function newRoom(code) {
+  return {
+    code, version: 0, started: false, hostPid: null, players: [],
+    cur: 0, phase: 'lobby', pending: null, chain: 0, dice: [0, 0],
+    tiles: META.map((m, i) => ({
+      ...m, i, owner: null,
+      rent: m.price ? Math.round(m.price * 0.3 / 5) * 5 : 0
+    })),
+    log: [], lastCard: null
+  };
+}
+
+function addPlayer(R, name, token) {
+  const id = R.players.length;
+  const p = {
+    id, name: cleanName(name), color: COLORS[id], cash: 1500,
+    pos: 0, jail: 0, out: false, online: true, token, seen: Date.now()
+  };
+  R.players.push(p);
+  if (R.hostPid === null) R.hostPid = id;
+  return p;
+}
+
+function cleanName(s) {
+  s = String(s || '').replace(/[<>&]/g, '').trim().slice(0, 8);
+  return s || '玩家';
+}
+
+function snapshot(R) {
+  return {
+    version: R.version, code: R.code, started: R.started, hostPid: R.hostPid,
+    cur: R.cur, phase: R.phase, pending: R.pending, dice: R.dice,
+    log: R.log.slice(0, 25), lastCard: R.lastCard,
+    players: R.players.map(p => ({
+      id: p.id, name: p.name, color: p.color, cash: p.cash,
+      pos: p.pos, jail: p.jail, out: p.out, online: p.online !== false
+    })),
+    tiles: R.tiles.map(t => ({
+      i: t.i, t: t.t, name: t.name || '', price: t.price || 0,
+      g: t.g || '', owner: t.owner, rent: t.rent || 0
+    }))
+  };
+}
+
+function logR(R, msg) {
+  R.log.unshift(msg);
+  if (R.log.length > 60) R.log.pop();
+}
+
+const ownsGroup = (R, pid, g) =>
+  R.tiles.filter(t => t.t === 'prop' && t.g === g).every(t => t.owner === pid);
+
+function rentOf(R, t) {
+  let r = t.rent;
+  if (ownsGroup(R, t.owner, t.g)) r *= 2;
+  return r;
+}
+
+function gain(R, p, n) { p.cash += n; logR(R, ` ${p.name} 收 ¥${n}`); }
+
+function payOut(R, p, n) {
+  const paid = Math.min(p.cash, n);
+  p.cash -= paid;
+  logR(R, ` ${p.name} 付 ¥${paid}`);
+  if (paid < n) { logR(R, `${p.name} 钱不够，破产…`); bankrupt(R, p); }
+}
+
+function payEach(R, p, n) {
+  const others = R.players.filter(x => !x.out && x.id !== p.id);
+  let short = false;
+  for (const o of others) {
+    const paid = Math.min(p.cash, n);
+    p.cash -= paid; o.cash += paid;
+    if (paid < n) short = true;
+  }
+  logR(R, ` ${p.name} 给每位对手 ¥${n}`);
+  if (short) { logR(R, `${p.name} 掏空了也不够，破产…`); bankrupt(R, p); }
+}
+
+function collectEach(R, p, n) {
+  const others = R.players.filter(x => !x.out && x.id !== p.id);
+  for (const o of others) {
+    const paid = Math.min(o.cash, n);
+    o.cash -= paid; p.cash += paid;
+    if (paid < n) { logR(R, `${o.name} 付不出来，破产…`); bankrupt(R, o); }
+    if (R.phase === 'over') return;
+  }
+  logR(R, ` ${p.name} 从每位对手收到 ¥${n}`);
+}
+
+function moveBy(R, p, n) {
+  const dir = n > 0 ? 1 : -1;
+  for (let k = 0; k < Math.abs(n); k++) {
+    p.pos = (p.pos + dir + TILE_LEN) % TILE_LEN;
+    if (dir > 0 && p.pos === 0) { p.cash += 200; logR(R, ` ${p.name} 经过起点 +¥200`); }
+  }
+}
+
+function goJail(R, p) {
+  p.pos = JAIL; p.jail = 1;
+  logR(R, ` ${p.name} 被送进监狱，下回合跳过`);
+}
+
+function freeLand(R, p) {
+  const free = R.tiles.filter(t => t.t === 'prop' && t.owner === null);
+  if (!free.length) { gain(R, p, 100); return; }
+  const t = free[Math.floor(Math.random() * free.length)];
+  t.owner = p.id;
+  logR(R, ` ${p.name} 白得一块地：${t.name}`);
+}
+
+function bankrupt(R, p) {
+  if (p.out) return;
+  p.out = true; p.cash = 0;
+  R.tiles.forEach(t => { if (t.owner === p.id) t.owner = null; });
+  logR(R, ` ${p.name} 破产出局`);
+  const left = R.players.filter(x => !x.out);
+  if (left.length <= 1) {
+    R.phase = 'over';
+    logR(R, ` ${left[0].name} 获胜！`);
+  }
+}
+
+const CHANCE = [
+  { txt:'中了一张彩票，银行送你 ¥300', fn:(R,p) => gain(R,p,300) },
+  { txt:'路边捡到钱包，+¥100', fn:(R,p) => gain(R,p,100) },
+  { txt:'随手买的基金涨了，+¥200', fn:(R,p) => gain(R,p,200) },
+  { txt:'朋友请你吃了顿饭，+¥50', fn:(R,p) => gain(R,p,50) },
+  { txt:'抽到免费机票，立刻回到「起点」并领 ¥200', fn:(R,p) => { p.pos = 0; gain(R,p,200); return 'moved'; } },
+  { txt:'搭了趟顺风车，前进 3 格', fn:(R,p) => { moveBy(R,p,3); return 'moved'; } },
+  { txt:'导航走错路，后退 2 格', fn:(R,p) => { moveBy(R,p,-2); return 'moved'; } },
+  { txt:'手机掉进水里，维修费 ¥150', fn:(R,p) => payOut(R,p,150) },
+  { txt:'请全场喝奶茶，每位对手 +¥60', fn:(R,p) => payEach(R,p,60) },
+  { txt:'捡到一张地契，随机白得一块无主地', fn:(R,p) => freeLand(R,p) }
+];
+
+const FATE = [
+  { txt:'忘交物业费，罚款 ¥200', fn:(R,p) => payOut(R,p,200) },
+  { txt:'被查税，补交 ¥150', fn:(R,p) => payOut(R,p,150) },
+  { txt:'牙疼去看医生，-¥120', fn:(R,p) => payOut(R,p,120) },
+  { txt:'借出去的钱要不回来了，-¥100', fn:(R,p) => payOut(R,p,100) },
+  { txt:'年终奖到账，+¥250', fn:(R,p) => gain(R,p,250) },
+  { txt:'老家房子拆迁，+¥400', fn:(R,p) => gain(R,p,400) },
+  { txt:'天降横财，+¥300', fn:(R,p) => gain(R,p,300) },
+  { txt:'被警察带走，直接进监狱', fn:(R,p) => { goJail(R,p); return 'moved'; } },
+  { txt:'你过生日，每位对手给你 ¥80', fn:(R,p) => collectEach(R,p,80) },
+  { txt:'大环境不错，所有玩家各 +¥100', fn:(R) => {
+      R.players.forEach(x => { if (!x.out) x.cash += 100; });
+      logR(R, ' 全体玩家 +¥100');
+    } }
+];
+
+function drawCard(R, p, kind) {
+  const deck = kind === 'chance' ? CHANCE : FATE;
+  const card = deck[Math.floor(Math.random() * deck.length)];
+  R.lastCard = { kind, text: card.txt, seq: Date.now() + Math.floor(Math.random() * 999) };
+  logR(R, ` ${p.name} 抽到${kind === 'chance' ? '机会' : '命运'}：${card.txt}`);
+  return card.fn(R, p);
+}
+
+function startGame(R) {
+  R.started = true;
+  R.cur = 0; R.phase = 'roll'; R.pending = null; R.chain = 0;
+  R.dice = [0, 0]; R.log = []; R.lastCard = null;
+  R.players.forEach(p => { p.cash = 1500; p.pos = 0; p.jail = 0; p.out = false; });
+  R.tiles.forEach(t => { t.owner = null; });
+  logR(R, `游戏开始！${R.players.length} 位玩家，每人 ¥1500`);
+  beginTurn(R);
+}
+
+function beginTurn(R) {
+  let guard = 0;
+  while (guard++ <= R.players.length) {
+    const p = R.players[R.cur];
+    if (!p.out && p.jail > 0) {
+      p.jail--;
+      logR(R, `⛓ ${p.name} 在监狱，跳过这一回合`);
+      nextIndex(R);
+      continue;
+    }
+    break;
+  }
+  R.phase = 'roll'; R.pending = null; R.chain = 0;
+  logR(R, `▶ 轮到 ${R.players[R.cur].name}`);
+}
+
+function nextIndex(R) {
+  const n = R.players.length;
+  for (let k = 1; k <= n; k++) {
+    const i = (R.cur + k) % n;
+    if (!R.players[i].out) { R.cur = i; return; }
+  }
+}
+
+function doRoll(R) {
+  const p = R.players[R.cur];
+  const d1 = 1 + Math.floor(Math.random() * 6);
+  const d2 = 1 + Math.floor(Math.random() * 6);
+  R.dice = [d1, d2];
+  logR(R, ` ${p.name} 掷出 ${d1}+${d2} = ${d1 + d2} 点`);
+  for (let k = 0; k < d1 + d2; k++) {
+    p.pos = (p.pos + 1) % TILE_LEN;
+    if (p.pos === 0) { p.cash += 200; logR(R, ` ${p.name} 经过起点 +¥200`); }
+  }
+  R.phase = 'end'; R.pending = null; R.chain = 0;
+  resolveLanding(R, p);
+}
+
+function resolveLanding(R, p) {
+  const t = R.tiles[p.pos];
+
+  if (t.t === 'start') { logR(R, `${p.name} 停在起点`); R.phase = 'end'; return; }
+  if (t.t === 'jail')  { logR(R, `${p.name} 路过探监，没事`); R.phase = 'end'; return; }
+  if (t.t === 'park')  { logR(R, `${p.name} 免费停车，什么也没发生`); R.phase = 'end'; return; }
+
+  if (t.t === 'gojail') {
+    p.pos = JAIL; p.jail = 1;
+    logR(R, ` ${p.name} 被送进监狱，下回合跳过`);
+    R.phase = 'end'; return;
+  }
+
+  if (t.t === 'chance' || t.t === 'fate') {
+    if ((R.chain || 0) >= 3) { logR(R, '卡片连击到此为止'); R.phase = 'end'; return; }
+    R.chain = (R.chain || 0) + 1;
+    const moved = drawCard(R, p, t.t);
+    if (p.out) { R.phase = 'end'; return; }
+    if (moved === 'moved') { resolveLanding(R, p); return; }
+    R.phase = 'end'; return;
+  }
+
+  if (t.owner === null) {
+    if (p.cash >= t.price) {
+      R.pending = t.i; R.phase = 'buy';
+      logR(R, ` ${t.name} 无主，¥${t.price} 可买`);
+      return;
+    }
+    logR(R, `${p.name} 想买 ${t.name}，但钱不够`);
+    R.phase = 'end'; return;
+  }
+
+  if (t.owner === p.id) { logR(R, `${p.name} 回到自己的 ${t.name}`); R.phase = 'end'; return; }
+
+  const owner = R.players[t.owner];
+  const rent = rentOf(R, t);
+  logR(R, ` ${p.name} 踩到 ${owner.name} 的 ${t.name}，交租 ¥${rent}`);
+  const paid = Math.min(p.cash, rent);
+  p.cash -= paid;
+  owner.cash += paid;
+  if (paid < rent) { logR(R, `${p.name} 付不清房租，破产…`); bankrupt(R, p); }
+  R.phase = R.phase === 'over' ? 'over' : 'end';
+}
+
+function doBuy(R) {
+  const p = R.players[R.cur];
+  if (R.pending == null) return;
+  const t = R.tiles[R.pending];
+  if (p.cash < t.price) return;
+  p.cash -= t.price;
+  t.owner = p.id;
+  logR(R, ` ${p.name} 花 ¥${t.price} 买下 ${t.name}`);
+  R.pending = null; R.phase = 'end';
+}
+
+function doSkip(R) {
+  if (R.pending == null) return;
+  logR(R, `${R.players[R.cur].name} 放弃购买 ${R.tiles[R.pending].name}`);
+  R.pending = null; R.phase = 'end';
+}
+
+function applyAction(R, p, action) {
+  if (action === 'start') {
+    if (p.id === R.hostPid && !R.started && R.players.length >= 2) startGame(R);
+    return;
+  }
+  if (action === 'restart') {
+    if (p.id === R.hostPid && R.started && R.phase === 'over') startGame(R);
+    return;
+  }
+  if (!R.started || R.phase === 'over') return;
+
+  if (action === 'skipoffline') {
+    const cur = R.players[R.cur];
+    if (p.id !== R.hostPid) return;
+    if (cur.id === p.id) return;
+    if (cur.online !== false) return;
+    logR(R, `⏭ ${cur
